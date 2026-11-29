@@ -16,7 +16,7 @@ function clip(text, length) {
 export function createLineGeminiHandler({
   ownerId,
   apiKey,
-  model = 'gemini-2.5-flash-lite',
+  model = 'gemini-3.1-flash-lite',
   findFiles,
   readTodayNotes,
   fetchImpl = globalThis.fetch,
@@ -40,11 +40,11 @@ export function createLineGeminiHandler({
         contents: [{ role: 'user', parts: [{ text: input }] }],
         generationConfig: {
           maxOutputTokens: 768,
-          thinkingConfig: { thinkingBudget: 0 },
           ...(json ? { responseMimeType: 'application/json' } : {}),
         },
       }),
     });
+    if (response.status === 429) throw new Error('GEMINI_RATE_LIMIT');
     if (!response.ok) throw new Error('Gemini request failed');
     const result = await response.json();
     const parts = result.candidates?.[0]?.content?.parts ?? [];
@@ -101,7 +101,10 @@ export function createLineGeminiHandler({
         default:
           throw new Error('Unknown Gemini action');
       }
-    } catch {
+    } catch (error) {
+      if (error?.message === 'GEMINI_RATE_LIMIT') {
+        return 'Gemini ถึงขีดจำกัดการใช้งานชั่วคราว ลองใหม่ภายหลังครับ';
+      }
       return 'EQNX ตอบคำสั่ง /ai ไม่สำเร็จ ลองอีกครั้งได้ครับ';
     }
   };

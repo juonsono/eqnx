@@ -11,7 +11,13 @@ async function verifyLineSignature(rawBody, signature, secret) {
   return crypto.subtle.verify('HMAC', key, signatureBytes, rawBody);
 }
 
-export function createWorker(fetchImpl = globalThis.fetch) {
+// Workers' native fetch requires its global receiver. Manual redirects also
+// keep authorization headers on the intended hosts on all compatibility dates.
+function workerFetch(url, options) {
+  return globalThis.fetch(url, { ...options, redirect: 'manual' });
+}
+
+export function createWorker(fetchImpl = workerFetch) {
   return {
     async fetch(request, env, context) {
       const { pathname } = new URL(request.url);
@@ -76,8 +82,10 @@ export function createWorker(fetchImpl = globalThis.fetch) {
                 }),
               });
               if (!result.ok) console.error('LINE reply failed', result.status);
-            } catch {
-              console.error('EQNX webhook background processing failed');
+            } catch (error) {
+              const kind = ['TypeError', 'AbortError', 'TimeoutError'].includes(error?.name)
+                ? error.name : 'UnknownError';
+              console.error('EQNX webhook background processing failed', kind);
             }
           }
         })());

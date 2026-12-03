@@ -1,3 +1,4 @@
+import { createLineDriveSaver, isSaveCommand } from './line-drive.mjs';
 import { createLineGeminiHandler } from './line-gemini.mjs';
 
 const encoder = new TextEncoder();
@@ -52,11 +53,12 @@ export function createWorker(fetchImpl = workerFetch) {
         apiKey: env.GEMINI_API_KEY,
         fetchImpl,
       });
+      const saveToDrive = createLineDriveSaver(env, fetchImpl);
       const events = payload.events.filter(event =>
         event?.mode === 'active' && event.type === 'message' && event.message?.type === 'text'
         && event.source?.type === 'user' && event.source.userId === env.LINE_OWNER_ID
         && typeof event.replyToken === 'string'
-        && typeof event.message.text === 'string' && /^\/ai(?:\s|$)/i.test(event.message.text.trim())
+        && typeof event.message.text === 'string' && (isSaveCommand(event.message.text) || /^\/ai(?:\s|$)/i.test(event.message.text.trim()))
       );
 
       if (events.length) {
@@ -66,7 +68,7 @@ export function createWorker(fetchImpl = workerFetch) {
             if (usedReplyTokens.has(event.replyToken)) continue;
             usedReplyTokens.add(event.replyToken);
             try {
-              const answer = await handleAi(event);
+              const answer = await (isSaveCommand(event.message.text) ? saveToDrive(event) : handleAi(event));
               if (typeof answer !== 'string' || !answer) continue;
               const result = await fetchImpl('https://api.line.me/v2/bot/message/reply', {
                 method: 'POST',
